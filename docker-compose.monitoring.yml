@@ -1,0 +1,100 @@
+services:
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=1GB
+    volumes:
+      # Read-only host mount supplies scrape and alert-rule configuration.
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    restart: unless-stopped
+    networks:
+      - observability-net
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: "${GRAFANA_ADMIN_USER:?Set GRAFANA_ADMIN_USER in .env}"
+      GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      # Read-only host mounts load datasource, dashboard-provider, and dashboard JSON provisioning.
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - loki
+    restart: unless-stopped
+    networks:
+      - observability-net
+
+  loki:
+    image: grafana/loki:3.4.2
+    command:
+      - -config.file=/etc/loki/local-config.yaml
+    volumes:
+      # Read-only host mount supplies Loki's single-binary config.
+      - ./monitoring/loki/loki-config.yml:/etc/loki/local-config.yaml:ro
+      - loki-data:/loki
+    restart: unless-stopped
+    networks:
+      - observability-net
+
+  alloy:
+    image: grafana/alloy:v1.7.5
+    command:
+      - run
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      # Read-only host mount supplies Alloy's Docker discovery and log pipeline.
+      - ./monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      # Docker socket access enables container discovery and log collection; access to it is highly privileged.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - loki
+    restart: unless-stopped
+    networks:
+      - observability-net
+
+  node-exporter:
+    image: prom/node-exporter:v1.9.0
+    command:
+      - --path.rootfs=/host
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.udev.data=/host/run/udev/data
+    volumes:
+      # Read-only host mounts let the exporter report host filesystem, process, and device metrics.
+      - /:/host:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /run/udev/data:/host/run/udev/data:ro
+    restart: unless-stopped
+    networks:
+      - observability-net
+
+  cadvisor:
+    image: ghcr.io/google/cadvisor:0.56.2
+    privileged: true
+    volumes:
+      # Read-only host mounts expose Docker, cgroup, root filesystem, and disk metrics to cAdvisor.
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /dev/disk:/dev/disk:ro
+    restart: unless-stopped
+    networks:
+      - observability-net
+
+volumes:
+  prometheus-data:
+  loki-data:
+  grafana-data:

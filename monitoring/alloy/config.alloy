@@ -1,0 +1,55 @@
+discovery.docker "containers" {
+	host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "containers" {
+	targets = discovery.docker.containers.targets
+
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/(.*)"
+		target_label  = "container"
+	}
+}
+
+loki.source.docker "containers" {
+	host       = "unix:///var/run/docker.sock"
+	targets    = discovery.relabel.containers.output
+	forward_to = [loki.process.containers.receiver]
+}
+
+loki.process "containers" {
+	// Ignore Docker's pre-existing history outside Loki's retention window instead of retrying rejected entries.
+	stage.drop {
+		older_than = "168h"
+	}
+
+	// Keep requestId, path, and raw URLs as parsed log fields, not stream labels, to avoid high cardinality.
+	stage.json {
+		expressions = {
+			level      = "level",
+			service    = "service",
+			env        = "env",
+			route      = "route",
+			path       = "path",
+			statusCode = "statusCode",
+			durationMs = "durationMs",
+			requestId  = "requestId",
+		}
+	}
+
+	stage.labels {
+		values = {
+			level   = "",
+			service = "",
+		}
+	}
+
+	forward_to = [loki.write.default.receiver]
+}
+
+loki.write "default" {
+	endpoint {
+		url = "http://loki:3100/loki/api/v1/push"
+	}
+}
