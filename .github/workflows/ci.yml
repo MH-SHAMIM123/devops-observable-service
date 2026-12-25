@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  code-quality-and-tests:
+    name: Code quality and tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test with coverage
+        run: npm run test:coverage
+
+      - name: Write coverage summary
+        if: always() && hashFiles('coverage/coverage-summary.json') != ''
+        shell: bash
+        run: |
+          node <<'NODE' >> "$GITHUB_STEP_SUMMARY"
+          const fs = require('node:fs');
+          const totals = JSON.parse(fs.readFileSync('coverage/coverage-summary.json', 'utf8')).total;
+          console.log('## Test coverage');
+          console.log('');
+          console.log('| Metric | Covered | Total | Coverage |');
+          console.log('| --- | ---: | ---: | ---: |');
+          for (const metric of ['statements', 'branches', 'functions', 'lines']) {
+            const { total, covered, pct } = totals[metric];
+            console.log(`| ${metric} | ${covered} | ${total} | ${pct.toFixed(2)}% |`);
+          }
+          NODE
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+          if-no-files-found: warn
+          retention-days: 14
+
+  lint-docker-and-shell:
+    name: Lint Dockerfile and shell
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Lint Dockerfile
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+
+      - name: Install ShellCheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes shellcheck
+
+      - name: Lint shell scripts
+        run: |
+          shellcheck -s bash scripts/system_health.sh
+          shellcheck -s bash terraform/templates/user_data.sh.tftpl
+
+  container-security-scan:
+    name: Build and scan container
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image for scanning
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: devops-observable-service:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan image for critical vulnerabilities
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: devops-observable-service:ci
+          format: table
+          output: trivy-results.txt
+          exit-code: "1"
+          severity: CRITICAL
+
+      - name: Add Trivy results to job summary
+        if: always() && hashFiles('trivy-results.txt') != ''
+        run: |
+          {
+            echo '## Trivy vulnerability scan'
+            echo '```text'
+            cat trivy-results.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Trivy report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-report
+          path: trivy-results.txt
+          if-no-files-found: warn
+          retention-days: 14
