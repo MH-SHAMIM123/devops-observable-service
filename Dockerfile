@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM node:22.16.0-alpine3.21 AS builder
+FROM node:22.24.0-alpine3.25 AS builder
 
 WORKDIR /app
 
@@ -11,7 +11,7 @@ COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build
 
-FROM node:22.16.0-alpine3.21 AS production
+FROM node:22.24.0-alpine3.25 AS production
 
 ARG APP_VERSION=1.0.0
 
@@ -30,7 +30,9 @@ ENV NODE_ENV=production \
 WORKDIR /app
 
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+RUN npm ci --omit=dev && npm cache clean --force && rm package-lock.json
+RUN rm -rf /usr/local/lib/node_modules/npm \
+    && rm -f /usr/local/bin/npm /usr/local/bin/npx
 
 COPY --from=builder /app/dist ./dist
 
