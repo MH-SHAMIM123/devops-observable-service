@@ -81,7 +81,7 @@ services:
       - observability-net
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    image: ghcr.io/google/cadvisor:0.56.2
     privileged: true
     volumes:
       # Read-only host mounts expose Docker, cgroup, root filesystem, and disk metrics to cAdvisor.
