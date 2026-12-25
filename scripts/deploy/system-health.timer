@@ -1,0 +1,17 @@
+# Systemd timer running system-health.service every 5 minutes
+# Install alongside system-health.service:
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now system-health.timer
+#   systemctl list-timers --all system-health.timer
+
+[Unit]
+Description=Run Linux System Health Check every 5 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+Persistent=true
+Unit=system-health.service
+
+[Install]
+WantedBy=timers.target
