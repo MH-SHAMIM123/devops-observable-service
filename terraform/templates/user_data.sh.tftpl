@@ -1,0 +1,38 @@
+#!/bin/bash
+# shellcheck disable=SC2016
+set -Eeuo pipefail
+
+export AWS_REGION='${aws_region}'
+export ECR_REGISTRY='${ecr_registry}'
+export APP_IMAGE='${app_image}'
+export LOG_GROUP_NAME='${log_group_name}'
+export APP_ENV='${environment}'
+export APP_VERSION='${app_version}'
+
+dnf install -y docker
+systemctl enable --now docker
+command -v aws >/dev/null 2>&1 || {
+  echo "AWS CLI is required to authenticate to ECR and is missing from this AMI." >&2
+  exit 1
+}
+
+aws ecr get-login-password --region "$AWS_REGION" \
+  | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+docker pull "$APP_IMAGE"
+
+docker run --detach \
+  --name devops-observable-service \
+  --publish 8080:8080 \
+  --restart always \
+  --memory 256m \
+  --cpus 0.5 \
+  --log-driver awslogs \
+  --log-opt "awslogs-region=$AWS_REGION" \
+  --log-opt "awslogs-group=$LOG_GROUP_NAME" \
+  --log-opt "awslogs-stream=application" \
+  --log-opt awslogs-create-group=false \
+  --env PORT=8080 \
+  --env LOG_LEVEL=info \
+  --env "APP_ENV=$APP_ENV" \
+  --env "APP_VERSION=$APP_VERSION" \
+  "$APP_IMAGE"
