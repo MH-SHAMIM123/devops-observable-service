@@ -1,0 +1,22 @@
+# Systemd oneshot service for system_health.sh
+# Install with:
+#   sudo install -m 0755 scripts/system_health.sh /usr/local/bin/system_health.sh
+#   sudo install -d -m 0755 /var/log/system-health
+#   sudo install -m 0644 scripts/deploy/system-health.service /etc/systemd/system/system-health.service
+#   sudo install -m 0644 scripts/deploy/system-health.timer /etc/systemd/system/system-health.timer
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now system-health.timer
+
+[Unit]
+Description=Linux System Health Check
+After=local-fs.target network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/system_health.sh --cpu 80 --mem 85 --disk 80 --critical-offset 10 --log-file /var/log/system-health/health_log.txt --max-log-kb 1024 --json
+# Treat warning (1) and critical (2) health statuses as expected check outcomes
+SuccessExitStatus=0 1 2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/log/system-health

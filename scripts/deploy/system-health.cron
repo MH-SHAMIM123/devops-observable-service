@@ -1,0 +1,11 @@
+# Sample crontab entry for system_health.sh
+# Install with:
+#   sudo install -m 0755 scripts/system_health.sh /usr/local/bin/system_health.sh
+#   sudo install -d -m 0755 /var/log/system-health
+#   crontab -e   # (paste the lines below)
+
+SHELL=/usr/bin/env bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Run every 5 minutes, rotate log at 1 MB (keeps 3 backups), log JSON lines
+*/5 * * * * /usr/local/bin/system_health.sh --cpu 80 --mem 85 --disk 80 --critical-offset 10 --log-file /var/log/system-health/health_log.txt --max-log-kb 1024 --json >> /var/log/system-health/cron.log 2>&1
