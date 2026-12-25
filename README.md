@@ -19,28 +19,28 @@ A hardened Node.js/TypeScript HTTP service with container health checks, Prometh
 
 ```mermaid
 flowchart LR
-    Dev[Developer] --> Commit[Code commit / pull request]
-    Commit --> CI[CI: lint, tests + coverage, build<br/>Hadolint, ShellCheck, Trivy CRITICAL gate]
-    CI --> Main[Merge / push to main]
-    Main --> CD[CD: version + short-SHA tags<br/>linux/amd64 + linux/arm64]
-    CD --> GHCR[GHCR]
-    CD -->|GitHub OIDC when enabled| ECR[ECR]
-    ECR --> SSM[EC2 deploy via AWS SSM]
-    SSM --> Smoke[/health retry smoke test]
-    Smoke -->|failure| Rollback[Restore previous container image]
-    Smoke -->|success| LiveEC2[EC2 application]
+    Dev["Developer"] --> Commit["Code Commit & Pull Request"]
+    Commit --> CI["CI: lint, tests + coverage, hadolint, shellcheck, Trivy CRITICAL"]
+    CI -->|PR checks pass| Main["Merge to main"]
+    Main --> CD["CD: Multi-arch Build (amd64 & arm64)"]
+    CD --> GHCR["GHCR (SHA & Semver)"]
+    CD --> ECR["Amazon ECR (OIDC)"]
+    ECR --> SSM["EC2 Deploy via AWS SSM"]
+    SSM --> Smoke{"Smoke Test: /health"}
+    Smoke -->|Pass| Live["EC2 Container Running"]
+    Smoke -->|Fail| Rollback["Auto-Rollback Previous Tag"]
 
-    Main --> Kind[kind local / EKS production flow]
-    Kind --> K8sDeploy[Kubernetes Deployment<br/>2 replicas, probes, HPA]
-    K8sDeploy --> K8sSvc[ClusterIP Service / Ingress]
+    Main --> Kind["kind / EKS Kubernetes"]
+    Kind --> K8s["2 Replicas, Probes, HPA, SecurityContext"]
+    K8s --> K8sSvc["ClusterIP Service & Ingress"]
 
     subgraph Observability
-        App[Application] -->|/metrics| Prom[Prometheus]
-        App -->|JSON stdout| Alloy[Grafana Alloy]
-        Alloy --> Loki[Loki]
-        Node[Node Exporter] --> Prom
-        CAdvisor[cAdvisor] --> Prom
-        Prom --> Grafana[Grafana dashboards + alerts]
+        App["App Metrics & JSON Logs"] -->|Scrape 5s| Prom["Prometheus"]
+        App -->|JSON stdout| Alloy["Grafana Alloy"]
+        NodeExp["Node Exporter"] -->|Host| Prom
+        cAdvisor["cAdvisor 0.56.2"] -->|Containers| Prom
+        Alloy -->|Low-cardinality labels| Loki["Loki (7d)"]
+        Prom --> Grafana["Grafana Dashboards & Alerts"]
         Loki --> Grafana
     end
 ```
