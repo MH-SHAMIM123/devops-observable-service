@@ -1,0 +1,42 @@
+groups:
+  - name: observability-alerts
+    rules:
+      # A minute filters brief startup/restart gaps while alerting on a sustained app outage.
+      - alert: AppInstanceDown
+        expr: up{job="app"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Application metrics endpoint is unavailable
+          description: Prometheus has been unable to scrape the application for at least one minute.
+
+      # A 5% ratio sustained for two minutes distinguishes a real error spike from a few transient failures.
+      - alert: HighHttpErrorRate
+        expr: (sum(rate(http_errors_total[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 1e-9)) > 0.05 and sum(rate(http_requests_total[5m])) > 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: HTTP error rate is above 5%
+          description: More than 5% of application requests have failed over the recent request window.
+
+      # 80% leaves headroom for normal growth; five minutes avoids paging on short-lived filesystem pressure.
+      - alert: HostDiskUsageHigh
+        expr: (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs|nsfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs|nsfs"}) > 0.80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Host filesystem usage is above 80%
+          description: A host filesystem has remained above 80% usage for at least five minutes.
+
+      # 85% preserves some container headroom; three minutes filters brief allocation bursts.
+      - alert: ContainerMemoryNearLimit
+        expr: (container_memory_working_set_bytes{container!=""} / container_spec_memory_limit_bytes{container!=""}) > 0.85 and container_spec_memory_limit_bytes{container!=""} > 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: Container memory usage is above 85% of its limit
+          description: A container has remained near its configured memory limit for at least three minutes.
