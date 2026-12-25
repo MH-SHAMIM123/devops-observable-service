@@ -1,0 +1,17 @@
+node_modules
+npm-debug.log*
+dist
+coverage
+tests
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+*.md
+*.log
+docker-compose.yml
+Dockerfile
+.dockerignore
+vitest.config.ts
+eslint.config.mjs
