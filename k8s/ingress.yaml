@@ -1,0 +1,20 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: devops-observable-service
+  namespace: devops-task
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: devops-task.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: devops-observable-service
+                port:
+                  number: 80
+# kind does not include an Ingress controller by default; use
+# kubectl port-forward -n devops-task service/devops-observable-service 8080:80 as a fallback.
